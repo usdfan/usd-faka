@@ -45,6 +45,12 @@ pub(super) fn host(op: &str, args: Value) -> Response {
                 assert_eq!(args["params"][0],"usd-faka/FK123");
                 Ok(if site.generated { json!([{"code":"TESTCODE"}]) } else { json!([]) })
             }
+            "db.query" if sql.contains("LEFT JOIN test_pay") && sql.contains("o.email = ?") => {
+                assert_eq!(args["params"], json!(["FK123", "FK123", "FK123"]));
+                Ok(json!([{"order_no":"FK123","method_name":"扫码支付","gateway":"epay",
+                    "payment_context":"{\"epay_type\":\"alipay\"}","status":1,
+                    "remaining_seconds":-100,"amount":"8.88","code":"ORIGINAL"}]))
+            }
             "options.module.get" => Ok(json!("17")),
             "admin.call" => {
                 assert!(site.locked && !site.generated);
@@ -117,6 +123,18 @@ fn payment_group_uses_row_scoped_adminx_conditions() {
             "alipay":"支付宝", "alipay_page":"支付宝跳转", "epay":"易支付"
         })
     );
+}
+
+#[test]
+fn admin_search_returns_original_code_and_payment_state() {
+    let input = json!({"from_admin":true,"is_admin":true,"params":{"search":"FK123"}});
+    let result = dispatch("orders", &input).unwrap();
+    let row = &result["rows"][0];
+    assert_eq!(row["code"], "ORIGINAL");
+    assert_eq!(row["phase"], "paid");
+    assert_eq!(row["symbol"], "¥");
+    assert!(row.get("payment_context").is_none());
+    assert_eq!(result["more"], false);
 }
 
 #[test]

@@ -1,53 +1,80 @@
-<main class="ufk-card">
-    <header class="ufk-header">
-        <button type="button" class="ufk-link" data-back hidden>‹ 返回</button>
-        <h1>购买邀请码</h1>
-        <button type="button" class="ufk-link" data-history>
-            <i class="ri-history-line" aria-hidden="true"></i> 订单历史
-        </button>
-    </header>
-    <section data-buy>
-        <div class="ufk-ticket">
-            <div>
-                <strong>论坛注册邀请码</strong>
-                <span>1 枚 · 到账后自动发码</span>
+<main class="ufk-shell">
+    <aside class="ufk-pass" aria-hidden="true">
+        <div class="ufk-flight"></div>
+        <div class="ufk-stamp">
+            <svg viewBox="0 0 24 24"><path d="m2 8 20-6-6 20-5-8-9-6Zm9 6L22 2"/></svg>
+            INVITATION
+        </div>
+        <div class="ufk-pass-title">
+            <span>COMMUNITY PASS</span>
+            <strong>社区邀请函</strong>
+        </div>
+        <div class="ufk-stub">
+            <span>ADMIT ONE</span>
+            <svg viewBox="0 0 106 23" fill="none" stroke="currentColor">
+                <path stroke-width="3" d="M2 0v23M14 0v23M25 0v23M36 0v23M42 0v23M61 0v23M72 0v23M82 0v23M94 0v23M104 0v23"/>
+                <path d="M6 0v23M9 0v23M18 0v23M21 0v23M30 0v23M32 0v23M46 0v23M49 0v23M55 0v23M57 0v23M65 0v23M68 0v23M76 0v23M78 0v23M87 0v23M90 0v23M99 0v23"/>
+            </svg>
+        </div>
+    </aside>
+    <div class="ufk-body">
+        <header class="ufk-header">
+            <button type="button" class="ufk-link" data-back hidden>
+                <svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>返回
+            </button>
+            <h1>购买邀请码</h1>
+            <button type="button" class="ufk-link" data-history>
+                <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.4 7M3 5v6h6m3-4v5l3 2"/></svg>订单历史
+            </button>
+        </header>
+        <section data-buy>
+            <p class="ufk-lead">每笔订单含 1 枚论坛注册邀请码，付款后自动生成。</p>
+            <form>
+                <fieldset>
+                    <legend>支付方式</legend>
+                    <div class="ufk-methods" data-methods></div>
+                </fieldset>
+                <div data-email>
+                    <label class="ufk-label" for="ufk-email">收码邮箱 <span>选填</span></label>
+                    <div class="ufk-input">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+                        <input id="ufk-email" type="email" name="email" maxlength="254" placeholder="填写后可通过邮件收取邀请码" autocomplete="email">
+                    </div>
+                </div>
+                <p data-resume class="ufk-info" hidden>有一笔未完成的订单，将沿用原订单的金额和收码设置。</p>
+                <button class="ufk-primary" type="submit" disabled>正在加载…</button>
+            </form>
+            <p class="ufk-note">
+                <svg viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+                本浏览器可查最近 10 笔订单
+            </p>
+        </section>
+        <section data-detail hidden>
+            <div class="ufk-summary">
+                <span class="ufk-state" role="status"><span data-status></span></span>
+                <strong data-amount></strong>
+                <p data-method></p>
+                <p class="ufk-countdown" data-countdown hidden>请在 <b></b> 内完成支付</p>
             </div>
-            <div class="ufk-stub" aria-hidden="true">
-                <span class="ufk-key"></span>
+            <div data-pay></div>
+            <div data-delivery hidden>
+                <div class="ufk-code">
+                    <code tabindex="0"></code>
+                    <button type="button" class="ufk-link" data-copy>复制</button>
+                </div>
+                <p class="ufk-note" data-mail></p>
             </div>
-        </div>
-        <form>
-            <fieldset>
-                <legend>选择支付方式</legend>
-                <div class="ufk-methods" data-methods></div>
-            </fieldset>
-            <label class="ufk-label" for="ufk-email">收码邮箱 <span>选填</span></label>
-            <input class="ufk-input" id="ufk-email" type="email" name="email" autocomplete="email"
-                maxlength="254" placeholder="填写后，邀请码也会发送到邮箱">
-            <button class="ufk-primary" type="submit" disabled>正在加载</button>
-        </form>
-        <p class="ufk-note">本浏览器可查最近 10 笔订单。换设备取码请填写邮箱。</p>
-    </section>
-    <section data-detail hidden>
-        <div class="ufk-summary">
-            <p data-method></p>
-            <strong data-amount></strong>
-            <p class="ufk-state" role="status" data-status></p>
-        </div>
-        <div data-pay></div>
-        <div data-delivery hidden>
-            <div class="ufk-code">
-                <code tabindex="0"></code>
-                <button type="button" class="ufk-link" data-copy>复制</button>
-            </div>
-            <p class="ufk-note" data-mail></p>
-        </div>
-        <div class="ufk-meta">
-            <span>订单号</span><div data-number></div>
-            <span>下单时间</span><div data-time></div>
-        </div>
-        <button type="button" class="ufk-link ufk-refresh" data-refresh>刷新付款状态</button>
-    </section>
-    <section data-list hidden></section>
-    <p class="ufk-error" role="alert" hidden></p>
+            <p data-result class="ufk-info" hidden></p>
+            <dl class="ufk-meta">
+                <dt>订单号</dt><dd data-number></dd>
+                <dt>下单时间</dt><dd data-time></dd>
+            </dl>
+            <button type="button" class="ufk-link ufk-refresh" data-refresh>
+                <svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/></svg>刷新付款状态
+            </button>
+            <button type="button" class="ufk-primary" data-finish hidden>完成</button>
+        </section>
+        <section data-list hidden></section>
+        <p class="ufk-error" role="alert" hidden></p>
+    </div>
 </main>

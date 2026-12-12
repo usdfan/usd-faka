@@ -87,6 +87,9 @@ jobs:
           print(f"Validated {len(paths)} JSON files")
           PY
 
+      - name: Test browser order storage
+        run: node --test tests/*.test.mjs
+
       - name: Install zstd & pack .lsmod
         run: |
           sudo apt-get update && sudo apt-get install -y zstd

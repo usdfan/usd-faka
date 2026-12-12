@@ -22,11 +22,21 @@
                 const time = document.createElement('time');
                 time.textContent = row.created_at;
                 number.append(time);
-                tr.insertCell().textContent = row.method_name;
-                tr.insertCell().textContent = row.amount + ' ' + row.unit;
+                tr.insertCell().textContent = row.method_name.replace(/\b(?:usdt|usdc)(?:\s*(?:\/|或|、|\+)\s*(?:usdt|usdc))*\b/gi, '稳定币');
+                const amount = tr.insertCell();
+                amount.className = 'ufk-money';
+                amount.dataset.symbol = row.symbol;
+                amount.textContent = row.amount;
+                amount.setAttribute('aria-label', row.symbol + row.amount);
                 const payment = tr.insertCell();
-                payment.textContent = ['待支付', '已支付', '已关闭', '已退款'][row.status] || '未创建支付单';
-                if (row.status === 1) payment.className = 'ufk-paid';
+                const badge = document.createElement('span');
+                badge.className = 'ufk-payment';
+                badge.dataset.phase = row.phase;
+                badge.textContent = {
+                    pending: '待支付', paid: '已支付', expired: '已过期', cancelled: '已取消',
+                    refunded: '已退款', failed: '创建失败', creating: '确认中'
+                }[row.phase] || ['待支付', '已支付', '已关闭', '已退款'][row.status] || '未创建支付单';
+                payment.append(badge);
                 tr.insertCell().textContent = row.code || (row.status === 1 ? '等待发码' : '—');
                 const email = tr.insertCell();
                 email.textContent = row.email || '—';
@@ -37,7 +47,7 @@
                 }
             }
             page = data.page;
-            status.textContent = data.rows.length ? '' : '没有匹配的订单';
+            status.textContent = data.rows.length ? '' : search ? '没有匹配的订单' : '暂无订单。买家下单后会在这里显示。';
             get('footer span').textContent = '第 ' + page + ' 页';
             previous.disabled = page <= 1;
             next.disabled = !data.more;
@@ -66,8 +76,8 @@
         };
         previous.onclick = () => load(page - 1, search);
         next.onclick = () => load(page + 1, search);
-        if (Array.isArray(AdminX.currentPageData?.rows)) render(AdminX.currentPageData);
-        else load(1, '');
+        // AdminX may keep the previous page response when switching back from settings.
+        load(1, '');
     }
 
     AdminX.registerModulePage('usd-faka', { init });

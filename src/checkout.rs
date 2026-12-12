@@ -1,6 +1,60 @@
 use super::{actor_id, fulfillment, host, text, Response, Store};
 use serde_json::{json, Value};
 
+// Use the payment clock for order status and the admin list. Legacy entries may lack expired_at.
+const TTL_MINUTES: i64 = 30;
+
+pub(super) fn remaining_sql() -> String {
+    format!(
+        "TIMESTAMPDIFF(SECOND, NOW(), COALESCE(p.expired_at,
+        DATE_ADD(o.created_at, INTERVAL {TTL_MINUTES} MINUTE))) AS remaining_seconds"
+    )
+}
+
+pub(super) fn order_phase(row: &Value) -> &'static str {
+    let expired = row["remaining_seconds"].as_i64().is_some_and(|n| n <= 0);
+    match row["status"].as_i64() {
+        Some(3) => "refunded",
+        Some(1) => "paid",
+        Some(2) if expired => "expired",
+        Some(2) => "cancelled",
+        None if row["code"].is_string() => "paid",
+        _ if row["kind"] == "failed" => "failed",
+        _ if expired => "expired",
+        Some(0) => "pending",
+        _ => "creating",
+    }
+}
+
+// The displayed symbol is a property of the payment method, independent of settlement.
+fn symbol(gateway: &str, subtype: &str, name: &str) -> &'static str {
+    if matches!(gateway, "alipay" | "alipay_page")
+        || (gateway == "epay" && subtype.eq_ignore_ascii_case("alipay"))
+        || (gateway == "epay"
+            && subtype.is_empty()
+            && (name.contains("支付宝") || name.to_ascii_lowercase().contains("alipay")))
+    {
+        "¥"
+    } else {
+        "$"
+    }
+}
+
+pub(super) fn describe(row: &mut Value) {
+    // An option can be renamed or removed at any time. Use the original payment context.
+    let context = row
+        .as_object_mut()
+        .and_then(|r| r.remove("payment_context"))
+        .and_then(|v| serde_json::from_str::<Value>(text(&v)).ok())
+        .unwrap_or_default();
+    row["symbol"] = json!(symbol(
+        text(&row["gateway"]),
+        text(&context["epay_type"]),
+        text(&row["method_name"])
+    ));
+    row["phase"] = json!(order_phase(row));
+}
+
 // The host accepts DECIMAL(10,2). Normalize without making a floating point round trip.
 pub(super) fn amount(raw: &str) -> Option<String> {
     let (whole, fraction) = raw.split_once('.').unwrap_or((raw, "00"));
@@ -74,7 +128,7 @@ fn method(row: &Value, channels: &Value) -> Option<Value> {
     let key = json!([name, gateway, subtype, price, unit]).to_string();
     Some(json!({
         "key":key, "name":name, "gateway":gateway, "subtype":subtype,
-        "unit":unit, "amount":price, "description":text(&row["description"]),
+        "unit":unit, "amount":price, "symbol":symbol(gateway,subtype,name), "description":text(&row["description"]),
         "icon":text(&row["icon"]), "color":text(&row["color"])
     }))
 }
@@ -145,7 +199,7 @@ fn payment_request(input: &Value, method: &Value, order_no: &str) -> Value {
     json!({
         "order_no":order_no, "user_id":input["user_id"], "client_ip":input["client_ip"],
         "gateway":method["gateway"], "amount":method["amount"], "subject":"论坛注册邀请码",
-        "extra":extra, "mobile":input["params"]["mobile"]=="1"
+        "extra":extra, "mobile":input["params"]["mobile"]=="1", "expires_in":TTL_MINUTES
     })
 }
 
@@ -238,11 +292,13 @@ pub(super) fn create(db: &Store, input: &Value) -> Response {
 fn read_orders(db: &Store, tokens: &[String]) -> Response {
     let placeholders = vec!["UNHEX(SHA2(?,256))"; tokens.len()].join(",");
     let sql = format!(
-        "SELECT o.order_no, o.method_name, o.amount, o.unit, o.created_at, o.kind,
+        "SELECT o.order_no, o.method_name, o.gateway, o.amount, o.unit, o.created_at, o.kind,
         o.pay_url, o.code, o.mail_state, o.email<>'' AS wants_mail, p.status, p.expired_at,
+        p.biz_data AS payment_context, {},
         CASE {} END AS receipt_index
         FROM {} o LEFT JOIN {} p ON o.order_no=p.order_no
         WHERE o.receipt_hash IN ({placeholders}) ORDER BY o.created_at DESC, o.order_no DESC",
+        remaining_sql(),
         (0..tokens.len())
             .map(|i| format!("WHEN o.receipt_hash=UNHEX(SHA2(?,256)) THEN {i}"))
             .collect::<Vec<_>>()
@@ -259,7 +315,8 @@ fn read_orders(db: &Store, tokens: &[String]) -> Response {
         if row["status"] != 1 {
             row["code"] = Value::Null;
         }
-        if row["status"] != 0 {
+        describe(row);
+        if row["phase"] != "pending" {
             row["pay_url"] = Value::Null;
         }
     }
@@ -294,7 +351,7 @@ pub(super) fn status(db: &Store, params: &Value) -> Response {
     let refresh = host(
         "cache.command",
         json!({
-            "command":"SET", "keys":[format!("usd-faka:query:{order_no}")], "args":["1","EX","5","NX"]
+            "command":"SET", "keys":[format!("usd-faka:query:{order_no}")], "args":["1","EX","3","NX"]
         }),
     )?;
     if refresh != "OK" {
@@ -316,6 +373,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn currency_symbol_tracks_the_original_channel() {
+        for (gateway, kind, name, expected) in [
+            ("alipay", "", "扫码", "¥"),
+            ("alipay_page", "", "收银台", "¥"),
+            ("epay", "alipay", "扫码", "¥"),
+            ("epay", "", "支付宝", "¥"),
+            ("epay", "", "USDT/USDC支付", "$"),
+            ("epay", "wxpay", "微信", "$"),
+            ("wechat", "", "微信支付", "$"),
+            ("hupijiao", "", "卡支付", "$"),
+        ] {
+            let mut row = json!({"gateway":gateway,"method_name":name,"unit":"CNY","amount":"8.88",
+                "payment_context":json!({"epay_type":kind}).to_string()});
+            describe(&mut row);
+            assert_eq!(row["symbol"], expected);
+            assert!(row.get("payment_context").is_none());
+            assert_eq!(row["amount"], "8.88");
+            assert_eq!(row["unit"], "CNY");
+        }
+    }
+
+    #[test]
+    fn distinguish_deadlines_and_late_settlements() {
+        for (status, seconds, expected) in [
+            (0, 1, "pending"),
+            (0, 0, "expired"),
+            (2, -1, "expired"),
+            (2, 20, "cancelled"),
+            (1, -5, "paid"),
+            (3, -5, "refunded"),
+        ] {
+            assert_eq!(
+                order_phase(&json!({"status":status,"remaining_seconds":seconds})),
+                expected
+            );
+        }
+        assert_eq!(
+            order_phase(&json!({"status":null,"kind":"failed"})),
+            "failed"
+        );
+        assert_eq!(order_phase(&json!({"status":null,"code":"TEST"})), "paid");
+    }
+
+    #[test]
     fn decimal_prices_only() {
         for raw in ["0", "-1", "0.009", ".99", "1e2", "100000000", "8.8.8", ""] {
             assert_eq!(amount(raw), None);
@@ -333,6 +434,7 @@ mod tests {
         let input = json!({"user_id":0,"params":{"amount":"0.01","epay_type":"alipay"}});
         let request = payment_request(&input, &option, "FK123");
         assert_eq!(request["amount"], "8.88");
+        assert_eq!(request["expires_in"], 30);
         assert_eq!(request["user_id"], 0);
         assert_eq!(request["extra"], json!({}));
         assert!(method(&config, &json!({})).is_none());

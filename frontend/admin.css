@@ -1,3 +1,4 @@
+.ufk-admin .ufk-money::before { content: attr(data-symbol); }
 .ufk-admin {
     background: var(--ls-card-bg, #fff);
     color: var(--ls-text, #223132);
@@ -19,7 +20,7 @@
 .ufk-admin input { width: min(310px, 66vw); }
 .ufk-admin button { cursor: pointer; }
 .ufk-admin button:disabled { cursor: default; opacity: .5; }
-.ufk-admin button[type="submit"] { background: var(--ls-primary, #276ee5); color: #fff; border-color: transparent; }
+.ufk-admin button[type="submit"] { background: var(--ls-primary, #237749); color: #fff; border-color: transparent; }
 .ufk-table { overflow-x: auto; }
 .ufk-admin table { border-collapse: collapse; width: 100%; }
 .ufk-admin th, .ufk-admin td { padding: 13px 10px; text-align: left; border-bottom: 1px solid var(--ls-border, #e8edef); }
@@ -27,6 +28,10 @@
 .ufk-admin td { overflow-wrap: anywhere; min-width: 100px; }
 .ufk-admin td:first-child { min-width: 244px; font: 13px ui-monospace, monospace; }
 .ufk-admin time, .ufk-admin small { display: block; color: var(--ls-text-secondary, #687678); font: 12px/1.8 system-ui, sans-serif; }
-.ufk-admin .ufk-paid { color: var(--ls-success, #08785e); }
+.ufk-admin .ufk-payment { display: inline-block; font-size: 12px; background: #8992a41c; color: var(--ls-text-secondary, #687187); border-radius: 14px; padding: 4px 9px; }
+.ufk-admin .ufk-payment[data-phase="paid"] { color: var(--ls-success, #08785e); background: #11956814; }
+.ufk-admin .ufk-payment[data-phase="pending"] { color: #9f6004; background: #f4ae2a1a; }
+.ufk-admin .ufk-payment[data-phase="failed"] { color: #c44737; background: #ed674710; }
+.ufk-admin td:nth-child(5) { min-width: 135px; font-family: ui-monospace, monospace; user-select: all; }
 .ufk-admin p { text-align: center; margin: 16px 0; }
 .ufk-admin footer { justify-content: flex-end; }

@@ -1,39 +1,144 @@
 (function () {
     'use strict';
 
-    const receiptsKey = 'usd-faka.receipts.v1';
-    const activeKey = 'usd-faka.checkout.v1';
-
-    function receipts() {
-        try {
-            const items = JSON.parse(localStorage.getItem(receiptsKey));
-            return Array.isArray(items) ? items.filter(t => /^[a-f0-9]{64}$/.test(t)).slice(0, 10) : [];
-        } catch {
-            return [];
-        }
-    }
-
-    function remember(token) {
-        const saved = [token, ...receipts().filter(t => t !== token)].slice(0, 10);
-        localStorage.setItem(receiptsKey, JSON.stringify(saved));
-    }
+    const resumeKey = 'usd-faka.checkout.v1';
+    const recentKey = 'usd-faka.receipts.v1';
+    const pendingKey = 'usd-faka.active.v1';
+    const validToken = token => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
 
     function createToken() {
         const bytes = crypto.getRandomValues(new Uint8Array(32));
         return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     }
 
-    function price(row) {
-        return row.unit === 'CNY' ? '¥' + row.amount : row.amount + ' ' + row.unit;
+    // Changing the price doesn't replace an existing checkout. Two otherwise identical
+    // options with different prices still need independent checkouts.
+    function optionId(option, methods) {
+        const key = item => JSON.stringify([item.gateway, item.subtype || '', item.name, item.unit]);
+        const id = key(option);
+        return methods.filter(item => key(item) === id).length > 1 ? option.key : id;
     }
 
-    function state(row) {
-        if (row.status === 3) return '已退款';
-        if (row.status === 2) return '订单已关闭';
-        if (row.code) return '支付成功，邀请码已生成';
-        if (row.status === 1) return '已付款，正在生成邀请码';
-        if (row.kind === 'failed') return '未能创建收银台';
-        return row.pay_url ? '等待付款' : '正在确认订单';
+    // Store capabilities only. The server keeps the original email, price and payment URL.
+    function createOrderStore(storage, now = Date.now) {
+        const fallback = new Map();
+        let available = true;
+
+        function read(key) {
+            let raw = fallback.get(key);
+            try { if (available) raw = storage().getItem(key); } catch { available = false; }
+            try {
+                const list = JSON.parse(raw);
+                if (Array.isArray(list)) return list;
+            } catch { /* Discard unreadable browser data. */ }
+            return [];
+        }
+
+        function save(key, list) {
+            const raw = JSON.stringify(list);
+            fallback.set(key, raw);
+            try { if (available) storage().setItem(key, raw); } catch { available = false; }
+        }
+
+        function pending() {
+            const list = read(pendingKey);
+            const valid = list.filter(entry => validToken(entry?.token) && typeof entry.id === 'string'
+                && Number.isFinite(entry.until) && entry.until > now());
+            if (valid.length !== list.length) save(pendingKey, valid);
+            return valid;
+        }
+
+        function recent() {
+            return read(recentKey).filter(validToken).slice(0, 10);
+        }
+
+        function remember(token) {
+            save(recentKey, [token, ...recent().filter(t => t !== token)].slice(0, 10));
+        }
+
+        function remove(token) {
+            const list = pending();
+            if (list.some(item => item.token === token)) save(pendingKey, list.filter(item => item.token !== token));
+        }
+
+        function reserve(id, token, seconds) {
+            const until = now() + seconds * 1000;
+            const rest = pending().filter(item => item.id !== id && item.token !== token);
+            save(pendingKey, [...rest, { id, token, until }]);
+        }
+
+        function track(token, row, id) {
+            const entry = pending().find(item => item.token === token);
+            if (row.phase !== 'pending' && row.phase !== 'creating') {
+                if (entry && row.phase === 'paid' && !recent().includes(token)) remember(token);
+                remove(token);
+            } else if ((entry || id) && row.remaining_seconds > 0) {
+                reserve(id || entry.id, token, row.remaining_seconds);
+            }
+        }
+
+        function lookup(id) {
+            return pending().find(item => item.id === id)?.token;
+        }
+
+        async function purchase(id, request, params) {
+            const saved = lookup(id);
+            const token = saved || createToken();
+            if (saved) {
+                const rows = await request('history', { tokens: JSON.stringify([token]) });
+                if (rows.length) {
+                    track(token, rows[0], id);
+                    if (!recent().includes(token)) remember(token);
+                    return { token, row: rows[0], reused: true };
+                }
+            }
+            // Persist before sending so losing the response or reloading cannot issue
+            // a second payment request for a single click. Retry with the same receipt.
+            reserve(id, token, 1800);
+            let row;
+            try {
+                row = await request('checkout', { ...params, token });
+            } catch (error) {
+                if (error.declined) remove(token);
+                throw error;
+            }
+            remember(token);
+            track(token, row, id);
+            return { token, row, reused: Boolean(saved) };
+        }
+
+        return { lookup, recent, pending, track, purchase, remove, persistent: () => available };
+    }
+
+    function methodText(value) {
+        return value.replace(/\b(?:usdt|usdc)(?:\s*(?:\/|或|、|\+)\s*(?:usdt|usdc))*\b/gi, '稳定币');
+    }
+
+    function price(row) {
+        const amount = node('span', 'ufk-money', row.amount);
+        amount.dataset.symbol = row.symbol;
+        amount.setAttribute('aria-label', row.symbol + row.amount);
+        return amount;
+    }
+
+    const labels = {
+        creating: '正在确认订单', pending: '等待付款', paid: '已付款，正在生成邀请码',
+        expired: '订单已过期', cancelled: '订单已取消', refunded: '已退款', failed: '收银台创建失败',
+        delivered: '邀请码已生成'
+    };
+
+    function phase(row) {
+        if (row.status === 3) return 'refunded';
+        if (row.code) return 'delivered';
+        return row.phase || ['pending', 'paid', 'cancelled'][row.status] || 'creating';
+    }
+
+    function waiting(value) {
+        return value === 'pending' || value === 'creating';
+    }
+
+    function clockText(seconds) {
+        return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
     }
 
     function node(tag, className, content) {
@@ -79,21 +184,24 @@
         const asset = path => env.asset + path + '?v=' + env.version;
         const events = new AbortController();
         const listen = (target, name, fn) => target.addEventListener(name, fn, { signal: events.signal });
+        const store = createOrderStore(() => localStorage);
         let screen = 'buy';
         let current = '';
         let fromHistory = false;
         let active = true;
-        let timer;
+        let timer, tick, returnTimer, pendingTimer;
         let generation = 0;
         let checking = false;
+        let submitting = false;
         let methods = [];
-        let retry = null;
+        let expires = 0;
+        let lastOrder = null;
 
         async function request(action, params = {}) {
             const result = await env.request(action, params);
             if (result?.code !== 1) {
                 const error = new Error(result?.msg || '请求失败，请稍后重试');
-                error.declined = Boolean(result);
+                error.declined = result?.code === 0;
                 throw error;
             }
             return result.data;
@@ -106,24 +214,33 @@
             el.hidden = !value;
         }
 
-        function show(next) {
+        function stop() {
             clearTimeout(timer);
+            clearTimeout(returnTimer);
+            clearTimeout(pendingTimer);
+            clearInterval(tick);
+        }
+
+        function show(next) {
+            stop();
             generation++;
             checking = false;
             screen = next;
             message();
-            for (const id of ['buy', 'detail', 'list']) {
-                get('[data-' + id + ']').hidden = next !== id;
-            }
+            for (const id of ['buy', 'detail', 'list']) get('[data-' + id + ']').hidden = next !== id;
             get('h1').textContent = { buy: '购买邀请码', list: '订单历史', detail: '订单详情' }[next];
             get('[data-history]').hidden = next !== 'buy';
             get('[data-back]').hidden = next === 'buy';
             if (next !== 'detail') {
                 current = '';
+                lastOrder = null;
+                expires = 0;
                 get('[data-pay]').replaceChildren();
                 get('code').textContent = '';
-                try { sessionStorage.removeItem(activeKey); } catch {}
+                try { sessionStorage.removeItem(resumeKey); } catch {}
             }
+            if (next === 'buy') updateButton();
+            if (env.mobile) root.scrollTop = 0;
         }
 
         function renderMethods() {
@@ -137,9 +254,11 @@
                 radio.value = String(index);
                 radio.checked = index === 0;
                 const copy = node('span', 'ufk-method-name');
-                copy.append(node('strong', '', item.name));
-                if (item.description) copy.append(node('small', '', item.description));
-                label.append(icon(item), copy, node('span', 'ufk-price', price(item)), radio);
+                copy.append(node('strong', '', methodText(item.name)));
+                if (item.description) copy.append(node('small', '', methodText(item.description)));
+                const total = price(item);
+                total.classList.add('ufk-price');
+                label.append(icon(item), copy, total, radio);
                 list.append(label);
             });
             if (!methods.length) list.append(node('p', 'ufk-empty', '暂时没有可用的支付方式'));
@@ -151,79 +270,103 @@
         }
 
         function updateButton() {
+            clearTimeout(pendingTimer);
             const button = get('[type="submit"]');
             const method = selected();
-            button.disabled = !method;
-            button.textContent = method ? '立即支付 ' + price(method) : '暂不可购买';
+            const saved = method && store.pending().find(o => o.id === optionId(method, methods));
+            button.disabled = !method || submitting;
+            button.textContent = submitting ? '正在确认订单…' : !method ? '暂不可购买'
+                : saved ? '继续原订单' : '立即支付';
+            if (!submitting && method && !saved) button.append(price(method));
+            get('[data-email]').hidden = !!saved;
+            get('[data-resume]').hidden = !saved;
+            get('fieldset').disabled = submitting;
+            get('[name="email"]').disabled = submitting || !!saved || !method;
+            get('[data-history]').disabled = submitting;
+            if (saved && screen === 'buy' && active) {
+                pendingTimer = setTimeout(updateButton, Math.max(1, saved.until - Date.now() + 5));
+            }
         }
 
         async function checkout(e) {
             e.preventDefault();
-            const button = get('[type="submit"]');
-            if (button.disabled || !selected()) return;
-            const method = selected().key;
-            const email = get('[name="email"]').value.trim();
-            if (!retry || retry.method !== method || retry.email !== email) {
-                retry = { token: createToken(), email, method, mobile: env.mobile ? '1' : '0' };
+            const method = selected();
+            if (submitting || !method || screen !== 'buy') return;
+            const id = optionId(method, methods);
+            const email = get('[name="email"]');
+            // A previously displayed "continue" button must not charge the new price on expiry.
+            if (!get('[data-resume]').hidden && !store.lookup(id)) {
+                updateButton();
+                message('原订单已过期，请确认当前价格后重新下单。');
+                return;
             }
-            button.disabled = true;
-            button.textContent = '正在创建订单…';
-            get('fieldset').disabled = true;
-            get('[name="email"]').disabled = true;
-            get('[data-history]').disabled = true;
+            submitting = true;
+            updateButton();
             message();
             try {
-                const order = await request('checkout', retry);
-                const token = retry.token;
-                retry = null;
-                let stored = true;
-                try { remember(token); } catch { stored = false; }
+                const { row, token } = await store.purchase(id, request, {
+                    method: method.key, email: email.value.trim(), mobile: env.mobile ? '1' : '0'
+                });
                 if (events.signal.aborted) return;
-                get('[name="email"]').value = '';
-                openOrder(order, token, false);
-                if (!stored) message('浏览器无法保存订单记录，请保留本页直到取码。');
+                email.value = '';
+                openOrder(row, token, false);
             } catch (error) {
-                if (error.declined) retry = null;
-                message(error.message || '下单失败，请重试');
+                if (!events.signal.aborted) message(error.message || '下单失败，请重试');
             } finally {
-                if (!events.signal.aborted) {
-                    get('fieldset').disabled = false;
-                    get('[name="email"]').disabled = false;
-                    get('[data-history]').disabled = false;
-                    updateButton();
-                }
+                submitting = false;
+                if (!events.signal.aborted) updateButton();
             }
         }
 
         async function paymentGuide(row, version) {
             const box = get('[data-pay]');
-            if (row.kind === 'redirect') {
-                const href = safeUrl(row.pay_url);
-                if (!href) throw new Error('收银台地址无效');
-                const link = node('a', 'ufk-primary', '前往收银台');
+            function linkTo(href, title) {
+                const link = node('a', 'ufk-primary', title);
                 link.href = href;
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
-                box.append(link, node('p', 'ufk-note', '付款后返回本页，系统会自动确认到账。'));
+                return link;
+            }
+            if (row.kind === 'redirect') {
+                const href = safeUrl(row.pay_url);
+                if (!href) throw new Error('收银台地址无效');
+                box.append(linkTo(href, '前往收银台'), node('p', 'ufk-note', '付款后返回本页，系统会自动确认到账。'));
                 return;
             }
-            if (row.kind === 'qrcode') {
-                const { default: qrcode } = await import(new URL(asset('vendor/qrcode.js'), location.href).href);
-                if (version !== generation || events.signal.aborted || box.dataset.url !== row.pay_url) return;
-                const qr = qrcode(0, 'M');
-                qr.addData(row.pay_url);
-                qr.make();
-                const img = node('img', 'ufk-qr');
-                img.alt = '本单付款二维码';
-                img.src = qr.createDataURL(6);
-                box.append(img, node('p', 'ufk-note', '请使用' + row.method_name + '扫码付款'));
+            if (row.kind !== 'qrcode') return;
+            const wait = node('div', 'ufk-qr ufk-skeleton');
+            wait.setAttribute('aria-label', '正在生成付款二维码');
+            box.append(wait);
+            if (env.mobile && row.gateway === 'alipay' && /^https?:\/\//i.test(row.pay_url)) {
+                const href = safeUrl(row.pay_url);
+                if (href && /(^|\.)alipay\.com$/i.test(new URL(href).hostname)) {
+                    box.append(linkTo(href, '使用支付宝支付'));
+                }
             }
+            box.append(node('p', 'ufk-note', '请使用' + methodText(row.method_name) + '扫码付款'));
+            const { default: qrcode } = await import(new URL(asset('vendor/qrcode.js'), location.href).href);
+            if (version !== generation || events.signal.aborted || box.dataset.url !== row.pay_url) return;
+            const qr = qrcode(0, 'M');
+            qr.addData(row.pay_url);
+            qr.make();
+            const img = node('img', 'ufk-qr');
+            img.alt = '本单付款二维码';
+            img.src = qr.createDataURL(6);
+            await img.decode();
+            wait.replaceWith(img);
         }
 
         function renderOrder(row) {
-            get('[data-method]').textContent = row.method_name;
-            get('[data-amount]').textContent = price(row);
-            get('[data-status]').textContent = state(row);
+            const state = phase(row);
+            const pending = waiting(state);
+            const ended = state === 'expired' || state === 'cancelled';
+            store.track(current, row);
+            lastOrder = row;
+            const badge = get('.ufk-state');
+            badge.dataset.status = state;
+            get('[data-status]').textContent = labels[state];
+            get('[data-method]').textContent = methodText(row.method_name);
+            get('[data-amount]').replaceChildren(price(row));
             get('[data-number]').textContent = row.order_no;
             get('[data-time]').textContent = row.created_at;
             get('[data-delivery]').hidden = !row.code;
@@ -234,20 +377,55 @@
                 failed: '邮件暂时发送失败，请复制保存邀请码。'
             }[row.mail_state] || '请先复制保存，邮件正在发送。';
             get('[data-mail]').textContent = row.wants_mail ? mailed : '请复制邀请码，在论坛注册时填写。';
-            const done = Boolean(row.code) || [2, 3].includes(row.status) || row.kind === 'failed';
-            get('[data-refresh]').hidden = done;
+            get('[data-refresh]').hidden = !pending && state !== 'paid';
+            get('[data-back]').hidden = pending || ended;
+            get('[data-finish]').hidden = state !== 'delivered';
+            get('[data-result]').hidden = !ended;
+            get('[data-result]').textContent = ended ? '即将返回购买页，请重新下单。' : '';
+            if (ended) {
+                clearTimeout(returnTimer);
+                returnTimer = setTimeout(() => show('buy'), 2000);
+            }
             const pay = get('[data-pay]');
-            const url = !done && row.status === 0 ? row.pay_url || '' : '';
+            const url = pending ? row.pay_url || '' : '';
             if (pay.dataset.url !== url) {
                 pay.replaceChildren();
                 pay.dataset.url = url;
                 const version = generation;
                 if (url) paymentGuide(row, version).catch(() => {
                     if (version !== generation || pay.dataset.url !== url) return;
+                    pay.querySelector('.ufk-skeleton')?.remove();
                     pay.dataset.url = '';
                     message('无法显示付款信息，请刷新付款状态。');
                 });
             }
+            clearInterval(tick);
+            get('[data-countdown]').hidden = !pending;
+            if (pending) {
+                expires = Date.now() + row.remaining_seconds * 1000;
+                countdown();
+                if (active && expires > Date.now()) tick = setInterval(countdown, 1000);
+            }
+            if (!store.persistent() && pending) message('浏览器无法保存订单记录，请保留本页直到取码。');
+        }
+
+        function countdown() {
+            if (!lastOrder || !waiting(phase(lastOrder))) return;
+            const remaining = Math.ceil((expires - Date.now()) / 1000);
+            if (remaining > 0) {
+                get('[data-countdown] b').textContent = clockText(remaining);
+                return;
+            }
+            clearTimeout(timer);
+            clearInterval(tick);
+            // Drop the QR even in a background tab. Check once for a payment made
+            // while the buyer was away before leaving the order detail.
+            get('[data-pay]').replaceChildren();
+            get('[data-pay]').dataset.url = '';
+            get('[data-countdown] b').textContent = '00:00';
+            if (!active || document.hidden) return;
+            refresh();
+            renderOrder({ ...lastOrder, phase: 'expired', pay_url: null });
         }
 
         function schedule(delay) {
@@ -266,15 +444,17 @@
             try {
                 const order = await request('status', { token: current });
                 if (version !== generation) return;
+                if (phase(lastOrder) === 'expired' && waiting(phase(order))) return;
+                clearTimeout(returnTimer);
                 message();
                 renderOrder(order);
             } catch {
-                if (version === generation) message('暂时无法确认付款，正在重试。请勿重复付款。');
+                if (version === generation && !button.hidden) message('暂时无法确认付款，正在重试。请勿重复付款。');
             } finally {
                 if (version === generation) {
                     checking = false;
                     button.disabled = false;
-                    schedule(5000);
+                    schedule(3000);
                 }
             }
         }
@@ -283,11 +463,11 @@
             show('detail');
             fromHistory = history;
             current = token;
-            try { sessionStorage.setItem(activeKey, token); } catch {}
+            try { sessionStorage.setItem(resumeKey, token); } catch {}
             get('[data-refresh]').disabled = false;
             get('[data-pay]').dataset.url = '';
             renderOrder(row);
-            schedule(history ? 0 : 2800);
+            schedule(0);
         }
 
         async function history() {
@@ -295,21 +475,27 @@
             const version = generation;
             const list = get('[data-list]');
             list.replaceChildren(node('p', 'ufk-note', '正在查询…'));
-            const tokens = receipts();
+            const tokens = store.recent();
             try {
                 const rows = tokens.length ? await request('history', { tokens: JSON.stringify(tokens) }) : [];
                 if (version !== generation) return;
                 list.replaceChildren();
                 if (!rows.length) list.append(node('p', 'ufk-empty', '这个浏览器还没有购码记录'));
                 for (const row of rows) {
+                    const token = tokens[row.receipt_index];
+                    store.track(token, row);
                     const btn = node('button', 'ufk-row');
                     btn.type = 'button';
                     const top = node('span');
-                    top.append(node('strong', '', row.method_name), node('strong', '', price(row)));
+                    const total = node('strong');
+                    total.append(price(row));
+                    top.append(node('strong', '', methodText(row.method_name)), total);
                     const sub = node('span');
-                    sub.append(node('time', '', row.created_at), node('span', 'ufk-state', state(row)));
+                    const status = node('span', 'ufk-state', labels[phase(row)]);
+                    status.dataset.status = phase(row);
+                    sub.append(node('time', '', row.created_at), status);
                     btn.append(top, sub);
-                    btn.onclick = () => openOrder(row, tokens[row.receipt_index], true);
+                    btn.onclick = () => openOrder(row, token, true);
                     list.append(btn);
                 }
             } catch (error) {
@@ -332,13 +518,21 @@
 
         function pause() {
             active = false;
-            clearTimeout(timer);
+            stop();
         }
 
         function resume() {
             active = true;
-            if (screen === 'detail') refresh();
-            if (screen === 'list') history();
+            if (screen === 'detail') {
+                if (['cancelled', 'expired'].includes(phase(lastOrder))) return show('buy');
+                if (waiting(phase(lastOrder))) {
+                    clearInterval(tick);
+                    countdown();
+                    if (expires > Date.now()) tick = setInterval(countdown, 1000);
+                }
+                refresh();
+            } else if (screen === 'list') history();
+            else if (get('form')) updateButton();
         }
 
         async function init() {
@@ -350,31 +544,35 @@
             listen(get('fieldset'), 'change', updateButton);
             listen(get('[data-history]'), 'click', history);
             listen(get('[data-back]'), 'click', () => {
+                if (get('[data-back]').hidden) return;
                 if (screen === 'detail' && fromHistory) history();
                 else show('buy');
             });
+            listen(get('[data-finish]'), 'click', () => show('buy'));
             listen(get('[data-copy]'), 'click', copyCode);
             listen(get('[data-refresh]'), 'click', refresh);
             listen(document, 'visibilitychange', () => {
-                if (!document.hidden && active && screen === 'detail') refresh();
+                if (document.hidden || !active) return;
+                if (screen === 'detail') {
+                    countdown();
+                    refresh();
+                } else if (screen === 'buy') updateButton();
             });
             let saved;
-            try { saved = sessionStorage.getItem(activeKey); } catch {}
+            try { saved = sessionStorage.getItem(resumeKey); } catch {}
             const version = generation;
-            const catalog = request('catalog').then(data => {
-                methods = data.methods;
-                renderMethods();
-            }).catch(() => {
-                updateButton();
-                if (screen === 'buy') message('暂时无法加载支付方式，请刷新重试。');
-            });
-            if (saved && receipts().includes(saved)) {
-                try {
-                    const order = await request('status', { token: saved });
-                    if (version === generation) openOrder(order, saved, false);
-                } catch { /* Orders can also be opened from history. */ }
-            }
-            await catalog;
+            const resumeOrder = validToken(saved) && (store.recent().includes(saved)
+                || store.pending().some(order => order.token === saved));
+            const [catalog, previous] = await Promise.allSettled([
+                request('catalog'), resumeOrder ? request('status', { token: saved }) : null
+            ]);
+            if (events.signal.aborted) return;
+            methods = catalog.value?.methods || [];
+            renderMethods();
+            if (version !== generation) return;
+            if (previous.value) openOrder(previous.value, saved, false);
+            else if (previous.status === 'rejected') message('恢复订单失败，请在订单历史中查看。');
+            else if (catalog.status === 'rejected') message('暂时无法加载支付方式，请刷新重试。');
         }
 
         return {
@@ -388,7 +586,7 @@
         };
     }
 
-    window.UsdFaka = { mount };
+    window.UsdFaka = { mount, createOrderStore, optionId };
     const mod = window.module;
     if (mod?.id === 'usd-faka' && mod.action_base) {
         LS.header();

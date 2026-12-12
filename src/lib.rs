@@ -109,15 +109,20 @@ impl Store {
         // Use the host's current status, including orders closed or refunded after the buyer left.
         let sql = format!(
             "SELECT o.order_no, o.created_at, o.email, o.amount, o.unit,
-                o.method_name, o.code, o.mail_state, p.status
+                o.method_name, o.gateway, o.code, o.mail_state, o.kind, p.status,
+                p.biz_data AS payment_context, {}
             FROM {} o LEFT JOIN {} p ON p.order_no = o.order_no
             {filter} ORDER BY o.created_at DESC, o.order_no DESC LIMIT 21 OFFSET {}",
+            checkout::remaining_sql(),
             self.orders,
             self.payments,
             (page - 1) * 20
         );
-        let rows = host("db.query", json!({"sql":sql, "params": binds}))?;
-        let rows = rows.as_array().ok_or("读取订单失败")?;
+        let mut rows = host("db.query", json!({"sql":sql, "params": binds}))?;
+        let rows = rows.as_array_mut().ok_or("读取订单失败")?;
+        for row in rows.iter_mut() {
+            checkout::describe(row);
+        }
         Ok(json!({"rows": &rows[..rows.len().min(20)], "page":page, "more":rows.len()>20}))
     }
 }
