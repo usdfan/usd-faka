@@ -5,6 +5,8 @@
     --ufk-line: var(--ls-border, #dfe8e2);
     --ufk-main: rgb(95, 184, 120);
     --ufk-brand: #237749;
+    --ufk-success: #088563;
+    --ufk-danger: #c44737;
     --ufk-wash: color-mix(in srgb, var(--ufk-main) 10%, var(--ufk-bg));
     --ufk-canvas: #f3f7f4;
     box-sizing: border-box;
@@ -153,18 +155,18 @@
 .ufk-primary:not(:disabled):active { transform: translateY(0); }
 .ufk-page .ufk-note { display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--ufk-muted); font-size: 12px; margin-top: 14px; text-align: center; }
 .ufk-page .ufk-info, .ufk-page .ufk-empty, .ufk-page .ufk-error { padding: 13px 16px; background: var(--ufk-wash); color: var(--ufk-brand); font-size: 13px; border-radius: 10px; }
-.ufk-page .ufk-error { margin-top: 12px; color: #c44737; background: #ed674710; overflow-wrap: anywhere; }
+.ufk-page .ufk-error { margin-top: 12px; color: var(--ufk-danger); background: #ed674710; overflow-wrap: anywhere; }
 .ufk-page .ufk-empty { color: var(--ufk-muted); padding-block: 26px; text-align: center; }
 .ufk-page [data-detail] { margin-top: 20px; text-align: center; }
 .ufk-summary strong { display: block; font-weight: 680; font-size: 32px; line-height: 1.35; margin-top: 8px; }
 .ufk-page [data-method] { font-size: 14px; color: var(--ufk-muted); overflow-wrap: anywhere; }
 .ufk-state { --tone: var(--ufk-brand); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; color: var(--tone); background: color-mix(in srgb, var(--tone) 9%, transparent); padding: 4px 10px; border-radius: 20px; line-height: 1.5; }
 .ufk-state::before { display: inline-grid; place-items: center; content: "◷"; line-height: 1; font-size: 16px; }
-.ufk-state:is([data-status=delivered],[data-status=paid]) { --tone: #088563; }
+.ufk-state:is([data-status=delivered],[data-status=paid]) { --tone: var(--ufk-success); }
 .ufk-state:is([data-status=delivered],[data-status=paid])::before { content: "✓"; }
 .ufk-state:is([data-status=expired],[data-status=refunded]) { --tone: var(--ufk-muted); }
 .ufk-state[data-status=refunded]::before { content: "↩"; }
-.ufk-state:is([data-status=failed],[data-status=cancelled]) { --tone: #c44737; }
+.ufk-state:is([data-status=failed],[data-status=cancelled]) { --tone: var(--ufk-danger); }
 .ufk-state:is([data-status=failed],[data-status=cancelled])::before { content: "×"; }
 .ufk-page .ufk-countdown { font-size: 13px; margin-top: 10px; }
 .ufk-countdown b { font: 600 15px ui-monospace, monospace; color: var(--ufk-brand); }
@@ -219,5 +221,17 @@
     .ufk-page .ufk-primary, .ufk-method { transition: none; }
 }
 @media (prefers-color-scheme: dark) {
-    .ufk-page { --ufk-bg: var(--ls-card-bg, #192d25); --ufk-ink: var(--ls-text, #edf8f0); --ufk-muted: var(--ls-text-secondary, #abbbaf); --ufk-line: var(--ls-border, #34493e); --ufk-canvas: #0e2119; --ufk-brand: #8fdba5; background: var(--ufk-canvas); }
+    /* LightSNS can keep its light text palette when the device switches to dark. */
+    .ufk-page {
+        color-scheme: dark;
+        --ufk-canvas: #0e2119;
+        --ufk-bg: #192d25;
+        --ufk-ink: #edf8f0;
+        --ufk-muted: #b2c9bc;
+        --ufk-line: #415e50;
+        --ufk-brand: #8fdba5;
+        --ufk-success: #7be0b4;
+        --ufk-danger: #ffa79a;
+        background: var(--ufk-canvas);
+    }
 }
