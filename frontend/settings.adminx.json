@@ -31,7 +31,7 @@
         },
         {
           "id": "epay_custom", "type": "text", "title": "自定义类型",
-          "dependency": [["gateway", "==", "epay"], ["epay_mode", "==", "custom"]],
+          "dependency": ["gateway|epay_mode", "==|==", "epay|custom"],
           "desc": "填写易支付服务商提供的类型值。"
         },
         {

@@ -30,7 +30,7 @@ pub(super) fn channels() -> Response {
         // Only web channels whose instructions are a QR payload or a checkout URL.
         if matches!(
             key,
-            "alipay" | "wechat" | "wechat_jsapi" | "epay" | "hupijiao"
+            "alipay" | "alipay_page" | "wechat" | "wechat_jsapi" | "epay" | "hupijiao"
         ) {
             result[key] = row["name"].clone();
         }

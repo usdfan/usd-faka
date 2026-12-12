@@ -21,6 +21,12 @@ pub(super) fn host(op: &str, args: Value) -> Response {
         let mut site=state.borrow_mut();
         let sql=text(&args["sql"]);
         match op {
+            "payment.channels" => Ok(json!([
+                {"channel":"alipay","name":"支付宝"},
+                {"channel":"alipay_page","name":"支付宝跳转"},
+                {"channel":"epay","name":"易支付"},
+                {"channel":"wechat_mini","name":"微信小程序"}
+            ])),
             "db.prefix" => Ok(json!("test_")),
             "db.begin" => Ok(json!({"tx":"txn"})),
             "db.commit" | "db.rollback" => {
@@ -72,6 +78,45 @@ pub(super) fn host(op: &str, args: Value) -> Response {
 fn paid() -> Value {
     json!({"payment":{"order_no":"FK123","user_id":0,"gateway":"epay","amount":"8.88",
         "paid":true,"status":1,"trade_field":"module","biz_data":"{\"module\":\"usd-faka\"}"}})
+}
+
+#[test]
+fn payment_group_uses_row_scoped_adminx_conditions() {
+    let settings: Value =
+        serde_json::from_str(include_str!("../frontend/settings.adminx.json")).unwrap();
+    let fields = settings["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "usd_faka_methods")
+        .unwrap()["fields"]
+        .as_array()
+        .unwrap();
+    // AdminX prefixes each controller with the row name via dep[0].split('|').
+    // A nested array stops rendering all subsequent inputs in the group.
+    for field in fields {
+        if let Some(dep) = field.get("dependency") {
+            let controls = dep[0].as_str().unwrap().split('|');
+            let count = controls.clone().count();
+            assert!(controls
+                .into_iter()
+                .all(|id| fields.iter().any(|f| f["id"] == id)));
+            assert_eq!(dep[1].as_str().unwrap().split('|').count(), count);
+            assert_eq!(dep[2].as_str().unwrap().split('|').count(), count);
+        }
+    }
+    let custom = fields.iter().find(|f| f["id"] == "epay_custom").unwrap();
+    assert_eq!(
+        custom["dependency"],
+        json!(["gateway|epay_mode", "==|==", "epay|custom"])
+    );
+    let options = dispatch("settings.options", &json!({})).unwrap();
+    assert_eq!(
+        options["gateway"],
+        json!({
+            "alipay":"支付宝", "alipay_page":"支付宝跳转", "epay":"易支付"
+        })
+    );
 }
 
 #[test]

@@ -65,7 +65,7 @@
         } else {
             const classes = raw.match(/\bclass\s*=\s*["']([^"']+)["']/i)?.[1] || raw;
             const valid = classes.split(/\s+/).filter(name => /^(iconfont|remix-icon|(?:ri|icon)-[\w-]+)$/.test(name));
-            const fallback = { alipay: 'ri-alipay-fill', wechat: 'ri-wechat-pay-fill' };
+            const fallback = { alipay: 'ri-alipay-fill', alipay_page: 'ri-alipay-fill', wechat: 'ri-wechat-pay-fill' };
             container.append(node('i', valid.join(' ') || fallback[method.gateway] || 'ri-bank-card-line'));
         }
         if (/^#[0-9a-f]{3,8}$/i.test(method.color)) container.style.color = method.color;
