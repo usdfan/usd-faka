@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <mask id="coin">
-    <circle cx="16" cy="16" r="16" fill="white"/>
-    <path d="M7 7h18v3.3h-7V25h-4V10.3H7z"/>
-    <ellipse cx="16" cy="15" rx="11" ry="2.2" fill="none" stroke="black" stroke-width="1.1"/>
-  </mask>
-  <path mask="url(#coin)" d="M0 0h32v32H0z"/>
-</svg>

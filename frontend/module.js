@@ -24,8 +24,7 @@
     }
 
     function price(row) {
-        // Some themes replace currency symbols with the site's default symbol.
-        return row.amount + ' ' + row.unit;
+        return row.unit === 'CNY' ? '¥' + row.amount : row.amount + ' ' + row.unit;
     }
 
     function state(row) {

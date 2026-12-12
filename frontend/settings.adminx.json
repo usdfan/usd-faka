@@ -16,7 +16,6 @@
     {
       "id": "usd_faka_methods", "type": "group", "title": "支付选项",
       "title_field": "name", "button_title": "添加", "accordion": true,
-      "assets": { "css": "frontend/module.css" },
       "desc": "按展示顺序添加。仅显示站点已启用且已设置售价的网页支付方式。",
       "fields": [
         { "id": "name", "type": "text", "title": "显示名称", "placeholder": "例如 USDT/USDC支付" },
