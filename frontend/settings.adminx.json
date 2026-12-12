@@ -1,0 +1,53 @@
+{
+  "name": "邀请码自动发卡",
+  "title": "购码设置",
+  "description": "配置注册页的领码入口、发码账号和本页接受的付款方式。",
+  "icon": "remix-icon ri-ticket-2-line",
+  "fields": [
+    {
+      "id": "usd_faka_route", "type": "text", "title": "购码页地址",
+      "default": "/invite-code", "desc": "可将此地址填入注册设置的「获取邀请码」跳转地址。"
+    },
+    {
+      "id": "usd_faka_actor", "type": "user_list", "max": 1, "title": "发码账号",
+      "privacy": true,
+      "desc": "请选择有「创建邀请码」权限的后台用户。发码操作以该账号执行，未选择时暂停销售。"
+    },
+    {
+      "id": "usd_faka_methods", "type": "group", "title": "支付选项",
+      "title_field": "name", "button_title": "添加", "accordion": true,
+      "desc": "按展示顺序添加。仅显示站点已启用且已设置售价的网页支付方式。",
+      "fields": [
+        { "id": "name", "type": "text", "title": "显示名称", "placeholder": "例如 USDT/USDC支付" },
+        {
+          "id": "gateway", "type": "select", "title": "支付类型",
+          "options": {}, "options_from": "module", "placeholder": "选择已启用的支付通道"
+        },
+        {
+          "id": "epay_mode", "type": "select", "title": "易支付方式",
+          "dependency": ["gateway", "==", "epay"],
+          "options": { "aggregate": "聚合（不传类型）", "alipay": "支付宝", "wxpay": "微信支付", "custom": "自定义" },
+          "default": "aggregate"
+        },
+        {
+          "id": "epay_custom", "type": "text", "title": "自定义类型",
+          "dependency": [["gateway", "==", "epay"], ["epay_mode", "==", "custom"]],
+          "desc": "填写易支付服务商提供的类型值。"
+        },
+        {
+          "id": "price", "type": "text", "title": "邀请码售价",
+          "placeholder": "例如 8.88", "desc": "每单一个邀请码，最多两位小数。"
+        },
+        {
+          "id": "unit", "type": "select", "title": "计价单位", "default": "CNY",
+          "options": { "CNY": "人民币（元）", "USDT/USDC": "USDT / USDC", "USDT": "USDT", "USDC": "USDC" },
+          "dependency": ["gateway", "==", "epay"],
+          "desc": "下单金额按原值交给宿主。稳定币选项需先在聚合收银台核对计价单位和汇率，确保售价一致。"
+        },
+        { "id": "icon", "type": "icon", "title": "图标" },
+        { "id": "color", "type": "color", "title": "图标颜色" },
+        { "id": "description", "type": "textarea", "title": "描述说明", "rows": 3, "desc": "买家选择此支付方式时显示，支持多行。" }
+      ]
+    }
+  ]
+}

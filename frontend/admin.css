@@ -1,0 +1,32 @@
+.ufk-admin {
+    background: var(--ls-card-bg, #fff);
+    color: var(--ls-text, #223132);
+    padding: 22px;
+    border: 1px solid var(--ls-border, #e4e9eb);
+    border-radius: 12px;
+}
+.ufk-admin :is(header, form, footer) { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.ufk-admin header { justify-content: space-between; margin-bottom: 18px; }
+.ufk-admin h2 { font-size: 19px; margin: 0; }
+.ufk-admin :is(input, button) {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border-radius: 7px;
+    border: 1px solid var(--ls-border, #d9dfe4);
+    padding: 8px 14px;
+}
+.ufk-admin input { width: min(310px, 66vw); }
+.ufk-admin button { cursor: pointer; }
+.ufk-admin button:disabled { cursor: default; opacity: .5; }
+.ufk-admin button[type="submit"] { background: var(--ls-primary, #276ee5); color: #fff; border-color: transparent; }
+.ufk-table { overflow-x: auto; }
+.ufk-admin table { border-collapse: collapse; width: 100%; }
+.ufk-admin th, .ufk-admin td { padding: 13px 10px; text-align: left; border-bottom: 1px solid var(--ls-border, #e8edef); }
+.ufk-admin th, .ufk-admin td:nth-child(4) { white-space: nowrap; }
+.ufk-admin td { overflow-wrap: anywhere; min-width: 100px; }
+.ufk-admin td:first-child { min-width: 244px; font: 13px ui-monospace, monospace; }
+.ufk-admin time, .ufk-admin small { display: block; color: var(--ls-text-secondary, #687678); font: 12px/1.8 system-ui, sans-serif; }
+.ufk-admin .ufk-paid { color: var(--ls-success, #08785e); }
+.ufk-admin p { text-align: center; margin: 16px 0; }
+.ufk-admin footer { justify-content: flex-end; }

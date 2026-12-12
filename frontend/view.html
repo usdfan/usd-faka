@@ -1,0 +1,53 @@
+<main class="ufk-card">
+    <header class="ufk-header">
+        <button type="button" class="ufk-link" data-back hidden>‹ 返回</button>
+        <h1>购买邀请码</h1>
+        <button type="button" class="ufk-link" data-history>
+            <i class="ri-history-line" aria-hidden="true"></i> 订单历史
+        </button>
+    </header>
+    <section data-buy>
+        <div class="ufk-ticket">
+            <div>
+                <strong>论坛注册邀请码</strong>
+                <span>1 枚 · 到账后自动发码</span>
+            </div>
+            <div class="ufk-stub" aria-hidden="true">
+                <span class="ufk-key"></span>
+            </div>
+        </div>
+        <form>
+            <fieldset>
+                <legend>选择支付方式</legend>
+                <div class="ufk-methods" data-methods></div>
+            </fieldset>
+            <label class="ufk-label" for="ufk-email">收码邮箱 <span>选填</span></label>
+            <input class="ufk-input" id="ufk-email" type="email" name="email" autocomplete="email"
+                maxlength="254" placeholder="填写后，邀请码也会发送到邮箱">
+            <button class="ufk-primary" type="submit" disabled>正在加载</button>
+        </form>
+        <p class="ufk-note">本浏览器可查最近 10 笔订单。换设备取码请填写邮箱。</p>
+    </section>
+    <section data-detail hidden>
+        <div class="ufk-summary">
+            <p data-method></p>
+            <strong data-amount></strong>
+            <p class="ufk-state" role="status" data-status></p>
+        </div>
+        <div data-pay></div>
+        <div data-delivery hidden>
+            <div class="ufk-code">
+                <code tabindex="0"></code>
+                <button type="button" class="ufk-link" data-copy>复制</button>
+            </div>
+            <p class="ufk-note" data-mail></p>
+        </div>
+        <div class="ufk-meta">
+            <span>订单号</span><div data-number></div>
+            <span>下单时间</span><div data-time></div>
+        </div>
+        <button type="button" class="ufk-link ufk-refresh" data-refresh>刷新付款状态</button>
+    </section>
+    <section data-list hidden></section>
+    <p class="ufk-error" role="alert" hidden></p>
+</main>

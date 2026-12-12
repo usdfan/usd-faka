@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#053b37"/><stop offset="1" stop-color="#0d8060"/></linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.5" fill="#fff" opacity=".12"/></pattern>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h900v480H0z"/>
+  <path fill="url(#grid)" d="M0 0h900v480H0z"/>
+  <g transform="rotate(-12 688 238)">
+    <path d="M535 140h286v68a30 30 0 0 0 0 60v68H535v-68a30 30 0 0 0 0-60z" fill="#d5ffb8"/>
+    <path d="M746 149v178" stroke="#075e4d" stroke-dasharray="10 10" stroke-width="6"/>
+    <g stroke="#075e4d" fill="none" stroke-width="15"><circle cx="671" cy="215" r="31"/><path d="m649 237-47 47 15 15m9-39 16 16"/></g>
+  </g>
+  <g font-family="sans-serif"><text x="75" y="229" font-size="52" font-weight="700" fill="white">邀请码自动发卡</text><text x="77" y="293" font-size="27" fill="#d5ffb8">按渠道定价 · 到账即发码</text></g>
+</svg>

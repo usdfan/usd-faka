@@ -1,0 +1,112 @@
+name: Build & Release LightSNS Module (.lsmod)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Parse manifest.json metadata
+        id: meta
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+
+          meta = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          mod_id = meta["module"]["id"]
+          m_ver = meta["module"]["version"]
+          has_rust = Path("Cargo.toml").is_file()
+          crate_wasm = ""
+
+          if has_rust:
+              cargo_txt = Path("Cargo.toml").read_text(encoding="utf-8")
+              c_ver = re.search(r'^version\s*=\s*"([^"]+)"', cargo_txt, re.M).group(1)
+              c_name = re.search(r'^name\s*=\s*"([^"]+)"', cargo_txt, re.M).group(1)
+              if m_ver != c_ver:
+                  raise SystemExit(f"Version mismatch: manifest.json={m_ver} vs Cargo.toml={c_ver}")
+              crate_wasm = c_name.replace("-", "_") + ".wasm"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"module_id={mod_id}\n")
+              fh.write(f"version={m_ver}\n")
+              fh.write(f"tag=v{m_ver}\n")
+              fh.write(f"has_rust={'true' if has_rust else 'false'}\n")
+              fh.write(f"crate_wasm={crate_wasm}\n")
+          PY
+
+      - name: Install Rust toolchain (wasm32-wasip2)
+        if: steps.meta.outputs.has_rust == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Cache Cargo dependencies
+        if: steps.meta.outputs.has_rust == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Rust unit tests
+        if: steps.meta.outputs.has_rust == 'true'
+        run: cargo test --lib
+
+      - name: Build release WebAssembly component
+        if: steps.meta.outputs.has_rust == 'true'
+        run: |
+          cargo build --release --target wasm32-wasip2
+          mkdir -p backend
+          cp "target/wasm32-wasip2/release/${{ steps.meta.outputs.crate_wasm }}" backend/module.wasm
+          ls -lh backend/module.wasm
+
+      - name: Validate frontend JS and JSON files
+        run: |
+          shopt -s nullglob
+          for f in frontend/*.js frontend/vendor/*.js; do
+            if [[ "$f" == frontend/vendor/* ]]; then
+              node --input-type=module --check < "$f"
+            else
+              node --check "$f"
+            fi
+          done
+          python3 - <<'PY'
+          import glob, json
+          paths = ["manifest.json"] + glob.glob("catalog/*.json") + glob.glob("frontend/*.json") + glob.glob("i18n/*/*.json")
+          for p in paths:
+              with open(p, encoding="utf-8") as fh:
+                  json.load(fh)
+          print(f"Validated {len(paths)} JSON files")
+          PY
+
+      - name: Install zstd & pack .lsmod
+        run: |
+          sudo apt-get update && sudo apt-get install -y zstd
+          python3 scripts/pack.py
+          ls -lh *.lsmod
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.module_id }}-dist
+          path: |
+            *.lsmod
+            backend/module.wasm
+
+      - name: Auto-publish GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            *.lsmod

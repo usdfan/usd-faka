@@ -1,0 +1,29 @@
+{
+  "module": {
+    "id": "usd-faka",
+    "version": "1.0.0",
+    "display-name": "邀请码自动发卡",
+    "summary": "访客通过站点支付通道购买论坛注册邀请码。每种支付方式独立定价，到账后自动发码，支持订单历史和邮件收码。"
+  },
+  "catalog": {
+    "module-type": "page",
+    "platform": "pc",
+    "author": "usd.fan",
+    "author-uri": "https://github.com/usdfan/usd-faka",
+    "price": { "amount": "0", "price-type": "cny" },
+    "logo": "catalog/logo.svg",
+    "cover": "catalog/cover.svg",
+    "page-route": {
+      "path": "/invite-code",
+      "option-key": "usd_faka_route",
+      "title": "购买邀请码",
+      "platform": "any",
+      "login-flow": true
+    },
+    "admin-page": { "title": "邀请码订单", "icon": "remix-icon ri-ticket-2-line" }
+  },
+  "runtime": {
+    "component": "backend/module.wasm",
+    "protected-actions": [{ "action": "checkout" }]
+  }
+}

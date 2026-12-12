@@ -1,0 +1,50 @@
+// ============================================================================
+//  这堵墙永久冻结。改它之前先读 docs/开发标准.md 的 M1.1。
+// ============================================================================
+//
+//  版本号永远是 1.0.0，不会有 2.0.0。
+//  guest 那一侧永远只有 handle 一个函数，永不新增。
+//
+//  ── 为什么 ──
+//
+//  往 host 加东西（菜单加一条操作）：老模块不知道有它、从不调用，
+//  照常实例化、照常跑。零影响。
+//
+//  往 guest 加东西（加一个导出函数）：宿主实例化时会逐个去找 world 要求的
+//  每一个导出，少一个当场失败。**已发布的模块全部失效** —— 34 个官方模块
+//  要全部重编 + 改源码，哪怕签到、菜单这种跟新功能八竿子打不着的也一样。
+//
+//  让 33 个不需要某功能的模块，为 1 个需要它的模块改代码 —— 讲不通。
+//
+//  ── 判据 ──
+//
+//  一个新功能要不要求「每个模块都实现点什么」？要 —— 就是设计错了。
+//
+//  ── 那新能力往哪加 ──
+//
+//  1. 菜单加一条操作（modules/schema/operations.json），模块想调就调
+//  2. 用 event 的新取值表达，模块自己分派，不认识的不响应
+//
+//  2026-08-07 实例：AI 对话要流式打字机，一度提出给 guest 加 stream 导出、
+//  给 host 加 emit 函数，两个方案都在动这堵墙。最终三段全部落在菜单层
+//  （http.stream.open/read/close + stream.emit + 宿主内部 SSE），
+//  这个文件一个字没动，34 个模块一个都没重编。见决策记录 D64。
+//
+// ============================================================================
+
+package lightsns:module@1.0.0;
+
+interface host {
+    /// Calls one trusted LightSNS host function with JSON input and output.
+    call: func(operation: string, input: string) -> result<string, string>;
+}
+
+interface guest {
+    /// Runs one module event. Both input and output are JSON documents.
+    handle: func(event: string, input: string) -> result<string, string>;
+}
+
+world runtime {
+    import host;
+    export guest;
+}
